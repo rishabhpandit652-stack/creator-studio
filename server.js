@@ -3,7 +3,7 @@ const express=require('express'),multer=require('multer'),path=require('path');
 const app=express(),up=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024}});
 const KEY=process.env.GEMINI_API_KEY,MODEL=process.env.GEMINI_MODEL||'gemini-flash-latest';
 app.use(express.json({limit:'12mb'}));
-['index.html','editor.js','cc.js','manifest.json','sw.js','icon-192.png','icon-512.png','maskable-512.png'].forEach(f=>app.get(f=='index.html'?['/','/index.html']:'/'+f,(q,r)=>r.sendFile(path.join(__dirname,f))));
+['index.html','editor.js','cc.js','extra.js','manifest.json','sw.js','icon-192.png','icon-512.png','maskable-512.png'].forEach(f=>app.get(f=='index.html'?['/','/index.html']:'/'+f,(q,r)=>r.sendFile(path.join(__dirname,f))));
 // per-IP rate limit (replace with login/credits when you add payments)
 const hits=new Map();app.use('/api',(req,res,next)=>{const k=req.ip,n=Date.now(),a=(hits.get(k)||[]).filter(t=>n-t<60000);a.push(n);hits.set(k,a);a.length>20?res.status(429).json({error:'Too many requests, wait a minute.'}):next()});
 const needKey=res=>KEY?false:(res.status(501).json({error:'GEMINI_API_KEY is not set on the server (.env).'}),true);
@@ -21,7 +21,7 @@ app.post('/api/transcribe',up.single('audio'),async(req,res)=>{
  if(needKey(res))return;if(!req.file)return res.status(400).json({error:'No audio uploaded.'});
  const L={en:'English',hi:'Hindi in Devanagari script',hinglish:'Hinglish: Hindi spoken, written in Roman/English letters (e.g. "Aaj hum ek mast video dekhenge")'}[req.body.lang]||'the language spoken (detect it; write Hindi in Devanagari)';
  try{const j=await gemini([{inline_data:{mime_type:'audio/wav',data:req.file.buffer.toString('base64')}},{text:`Transcribe this audio into subtitle segments of at most 8 words / 3 seconds each. Write the text in ${L}. Timestamps in seconds from audio start, accurate and in order. Return ONLY JSON: {"language":"detected language name","segments":[{"start":0.0,"end":2.5,"text":"..."}]}`}]);
-  res.json({language:j.language,segments:(j.segments||[]).map(s=>({s:+s.start||0,e:+s.end||0,t:String(s.text||'').trim()})).filter(s=>s.t&&s.e>s.s)});
+  res.json({language:j.language,segments:(j.segments||[]).map(s=>{const tn=x=>typeof x=='string'?(x.includes(':')?x.split(':').reduce((a,b)=>a*60+(+b||0),0):(+x||0)):(+x||0);const a=tn(s.start??s.s),b=tn(s.end??s.e);return{s:a,e:b>a?b:a+2,t:String(s.text??s.t??'').trim()}}).filter(s=>s.t)});
  }catch(e){res.status(502).json({error:e.message})}});
 
 app.post('/api/analyze',async(req,res)=>{
